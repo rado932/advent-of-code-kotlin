@@ -39,12 +39,12 @@ fun main() {
         return beams.size
     }
 
-    fun<T> MutableMap<T, Long>.addToValueSafe(key: T, n: Long) {
+    fun <T> MutableMap<T, Long>.addToValueSafe(key: T, n: Long) {
         this[key] = getOrDefault(key, 0) + n
     }
 
     fun part2(input: List<String>): Long {
-        var beamCounts = mutableMapOf(input.first().indexOf("S") to 1L)
+        var beamCounts = mapOf(input.first().indexOf("S") to 1L)
 
         input.drop(1).forEach { line ->
             val newBeamCounts = mutableMapOf<Int, Long>()
