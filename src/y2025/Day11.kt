@@ -1,6 +1,6 @@
 import Timer.time
 import java.io.File
-import java.util.PriorityQueue
+import java.util.*
 
 private const val inputPrefix = "src/y2025/Day11"
 
@@ -16,7 +16,7 @@ fun main() {
         }.toMap()
     }
 
-    data class Path(val next: String, val soFar: Set<String>): Comparable<Path> {
+    data class Path(val next: String, val soFar: Set<String>) : Comparable<Path> {
         override fun compareTo(other: Path): Int {
             return this.soFar.size.compareTo(other.soFar.size)
         }
@@ -41,8 +41,7 @@ fun main() {
             val path = leads.poll()
             if (path.next == destination) {
                 valid.add(path.soFar)
-            }
-            else if (path.soFar.size < maxDistance) {
+            } else if (path.soFar.size < maxDistance) {
                 entries[path.next]?.forEach { next -> leads.add(path.moveOn(next)) }
             }
         }
@@ -66,8 +65,7 @@ fun main() {
             val path = leads.poll()
             if (path.next == destination) {
                 valid.add(path.soFar)
-            }
-            else if (path.next !in path.soFar && path.soFar.size < maxDistance) {
+            } else if (path.next !in path.soFar && path.soFar.size < maxDistance) {
                 entries[path.next]?.forEach { next -> leads.add(path.moveOn(next)) }
             }
         }
@@ -88,5 +86,5 @@ fun main() {
     //
     val testAnswerPart2 = part2(testInput2)
     check(testAnswerPart2 == 2, { "part 2 failed: $testAnswerPart2" })
-    time { println(part2(input)) } // ???
+//    time { println(part2(input)) } // ???
 }
