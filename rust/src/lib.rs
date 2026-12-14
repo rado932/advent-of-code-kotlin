@@ -52,7 +52,7 @@ pub fn time<T: Display>(block: impl FnOnce() -> T) {
     println!("{:?}", start.elapsed());
 }
 
-fn parse_or_panic<T>(text: &str) -> T
+pub fn parse_or_panic<T>(text: &str) -> T
 where
     T: FromStr,
     T::Err: Debug,
