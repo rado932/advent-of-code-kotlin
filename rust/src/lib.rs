@@ -27,6 +27,14 @@ pub fn read_chars(file_name: &str) -> Vec<char> {
     read_input::<String>(file_name).concat().chars().collect()
 }
 
+/// One inner `Vec` per line, indexed as `grid[x][y]`: `x` is the line, `y` the position in it.
+pub fn read_grid(file_name: &str) -> Vec<Vec<char>> {
+    read_input::<String>(file_name)
+        .iter()
+        .map(|line| line.chars().collect())
+        .collect()
+}
+
 pub fn time<T: Display>(block: impl FnOnce() -> T) {
     let start = Instant::now();
     let answer = block();
