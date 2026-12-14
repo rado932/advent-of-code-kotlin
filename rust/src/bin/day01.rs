@@ -1,6 +1,6 @@
 use advent_of_code::{read_input, time};
 
-const INPUT_PREFIX: &str = "y2026/Day01";
+const INPUT_PREFIX: &str = "day01";
 
 fn main() {
     let test_input = read_input(&format!("{INPUT_PREFIX}_test"));
@@ -15,10 +15,10 @@ fn main() {
     time(|| part2(&input));
 }
 
-fn part1(_input: &[String]) -> i64 {
+fn part1(_input: &[i64]) -> i64 {
     0
 }
 
-fn part2(_input: &[String]) -> i64 {
+fn part2(_input: &[i64]) -> i64 {
     0
 }

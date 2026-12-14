@@ -2,4 +2,5 @@
 .idea
 build
 src/**/*.txt
+rust/src/**/*.txt
 rust/target
