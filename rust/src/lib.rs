@@ -16,10 +16,20 @@ where
     fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
         .lines()
-        .map(|line| {
-            line.parse()
-                .unwrap_or_else(|error| panic!("cannot parse {line:?}: {error:?}"))
-        })
+        .map(parse_or_panic)
+        .collect()
+}
+
+/// Reads the file as words separated by whitespace, parsing each word as `T`.
+pub fn read_words<T>(file_name: &str) -> Vec<T>
+where
+    T: FromStr,
+    T::Err: Debug,
+{
+    read_input::<String>(file_name)
+        .join(" ")
+        .split_whitespace()
+        .map(parse_or_panic)
         .collect()
 }
 
@@ -40,4 +50,13 @@ pub fn time<T: Display>(block: impl FnOnce() -> T) {
     let answer = block();
     println!("{answer}");
     println!("{:?}", start.elapsed());
+}
+
+fn parse_or_panic<T>(text: &str) -> T
+where
+    T: FromStr,
+    T::Err: Debug,
+{
+    text.parse()
+        .unwrap_or_else(|error| panic!("cannot parse {text:?}: {error:?}"))
 }
