@@ -30,9 +30,16 @@ fn part1(input: &[char]) -> i32 {
 }
 
 fn part2(input: &[char]) -> i32 {
-    let mut longest_input = input.to_vec();
-    longest_input.sort_by_key(|&colour| PART2_ORDER.find(colour));
-    part1(&longest_input)
+    let mut previous = START;
+    let mut total = 0;
+    for colour in PART2_ORDER.chars() {
+        let count = input.iter().filter(|&&character| character == colour).count() as i32;
+        if count > 0 {
+            total += part1_movement_cost(previous, colour) + (count - 1) * part1_movement_cost(colour, colour);
+            previous = colour;
+        }
+    }
+    total
 }
 
 fn part1_movement_cost(from: char, to: char) -> i32 {
