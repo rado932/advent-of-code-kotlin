@@ -5,14 +5,14 @@ use std::str::FromStr;
 use std::time::Instant;
 
 /// Reads `rust/src/bin/<prefix>.txt`, next to the day's source file, parsing each line as `T`.
-pub fn read_input<T>(prefix: &str) -> Vec<T>
+pub fn read_input<T>(file_name: &str) -> Vec<T>
 where
     T: FromStr,
     T::Err: Debug,
 {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("src/bin")
-        .join(format!("{prefix}.txt"));
+        .join(format!("{file_name}.txt"));
     fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
         .lines()
@@ -21,6 +21,10 @@ where
                 .unwrap_or_else(|error| panic!("cannot parse {line:?}: {error:?}"))
         })
         .collect()
+}
+
+pub fn read_chars(file_name: &str) -> Vec<char> {
+    read_input::<String>(file_name).concat().chars().collect()
 }
 
 pub fn time<T: Display>(block: impl FnOnce() -> T) {
