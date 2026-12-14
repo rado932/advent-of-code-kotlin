@@ -5,6 +5,7 @@ use std::str::FromStr;
 const INPUT_PREFIX: &str = "day05";
 const EMPTY_DISPLAY: &str = "0";
 const MAX_PRESSES: usize = 3;
+const MAX_DIGITS: usize = 4;
 
 fn main() {
     let test_input = read_words(&format!("{INPUT_PREFIX}_test"));
@@ -31,8 +32,23 @@ fn part1(input: &[MicrowaveButton]) -> i64 {
     values.iter().sum()
 }
 
-fn part2(_input: &[MicrowaveButton]) -> i64 {
-    0
+fn part2(input: &[MicrowaveButton]) -> i64 {
+    let mut displays = HashSet::from([String::new()]);
+    let mut finalised_displays = HashSet::from([String::new()]);
+
+    while !displays.is_empty() {
+        displays = press_every_button(&displays, input)
+            .difference(&finalised_displays)
+            .cloned()
+            .collect();
+        finalised_displays.extend(displays.iter().cloned());
+    }
+
+    let values: HashSet<i64> = finalised_displays
+        .iter()
+        .map(|display| display_as_number(display))
+        .collect();
+    values.iter().sum()
 }
 
 /// Every display as it is, plus the display after pressing each button once more.
@@ -54,7 +70,17 @@ enum MicrowaveButton {
 }
 
 impl MicrowaveButton {
+    /// Presses the button; a result above four digits is rejected and the display stays as it was.
     fn invoke(&self, current_value: &str) -> String {
+        let result = self.press(current_value);
+        if exceeds_max_digits(&result) {
+            current_value.to_string()
+        } else {
+            result
+        }
+    }
+
+    fn press(&self, current_value: &str) -> String {
         match self {
             MicrowaveButton::Additive(value) => format!("{current_value}{value}"),
             MicrowaveButton::Multiplying(value) => (display_as_number(current_value) * value).to_string(),
@@ -112,6 +138,11 @@ fn parse_digits(text: &str) -> Result<String, String> {
     } else {
         Err(format!("not digits: {text:?}"))
     }
+}
+
+/// A leading 0 is not counted as a digit.
+fn exceeds_max_digits(display: &str) -> bool {
+    display.strip_prefix('0').unwrap_or(display).len() > MAX_DIGITS
 }
 
 /// An empty display, e.g. after backspace, counts as 0.
