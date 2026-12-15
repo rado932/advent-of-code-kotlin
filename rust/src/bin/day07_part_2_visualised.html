@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 7 equations</title>
+<meta name="claude:search" content="A step-by-step walkthrough of a puzzle's second part, solved as linear equations. Each step adds or rearranges one statement, shown as typeset maths beside a small graph of the elements it links, until the target point X is expressed through a known point. Play, pause or scrub through the derivation; an algebra explainer on a plain white web page.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{color-scheme:light dark;
+--surface:light-dark(#fff,#121212);--raised:light-dark(#fff,#1c1c1c);--sunken:light-dark(#f3f4f6,#2a2a2a);
+--ink:light-dark(#111827,#f3f4f6);--muted:light-dark(#6b7280,#9ca3af);--faint:light-dark(#9ca3af,#6b7280);
+--line:light-dark(#e5e7eb,#333);--strong:light-dark(#9ca3af,#6b7280);--accent:light-dark(#2563eb,#60a5fa);--accent-text:light-dark(#1d4ed8,#93c5fd);
+--teal:light-dark(#15803d,#4ade80);--teal-soft:light-dark(#dcfce7,#14532d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+header{padding:24px max(4vw,16px) 16px;border-bottom:1px solid var(--line)}
+header div,main,#work{max-width:1240px;margin:0 auto}
+h1{font:600 32px/1.2 system-ui,sans-serif;margin:0 0 6px}
+.meta{font:14px/1.4 ui-monospace,monospace;color:var(--muted);margin:0}
+main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;padding:24px max(4vw,16px) 24px;align-items:start}
+.stage{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:10px}
+svg{display:block;width:100%;height:auto}
+.edge{stroke:var(--strong);stroke-width:2.5;fill:none;opacity:0;transition:opacity .3s,stroke .2s}
+.edge.offset{stroke-dasharray:7 6}
+.edge.on{opacity:.75}.edge.now{opacity:1;stroke:var(--accent)}
+.tag{font:500 19px ui-monospace,monospace;fill:var(--muted);opacity:0;transition:opacity .3s,fill .2s}
+.tag.on{opacity:1}.tag.now{fill:var(--accent-text)}
+.node circle{fill:var(--raised);stroke:var(--faint);stroke-width:2.5;transition:fill .25s,stroke .25s,stroke-width .25s}
+.node text{font:600 20px system-ui,sans-serif;fill:var(--ink);dominant-baseline:central;transition:fill .25s}
+.node .pos{font:500 17px ui-monospace,monospace;fill:var(--teal)}
+.node{opacity:0;transition:opacity .3s}
+.node.on{opacity:1}
+.node.in circle{stroke:var(--accent);stroke-width:4}
+.node.gone{opacity:.35}.node.gone circle{stroke-dasharray:5 5}
+.node.known circle{fill:var(--teal-soft);stroke:var(--teal);stroke-width:4}
+#legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 4px 2px;font:13px/1.4 ui-monospace,monospace;color:var(--muted)}
+#legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:2.5px solid var(--faint)}
+#legend .l-in::before{border-color:var(--accent)}#legend .l-gone::before{border-style:dashed;opacity:.5}#legend .l-known::before{border-color:var(--teal);background:var(--teal-soft)}
+.panel{display:grid;gap:16px}
+#phase{font:500 14px ui-monospace,monospace;color:var(--teal);margin:0}
+h2{font:600 22px/1.25 system-ui,sans-serif;margin:4px 0 0}
+#title{min-height:2.5em}
+#text{margin:0;max-width:62ch;min-height:6.2em}
+#eq{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:14px 16px;font-size:clamp(17px,1.8vw,21px);line-height:1.9;min-height:112px;display:flex;align-items:center}
+.katex{font-size:1.05em;white-space:normal}
+#figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fig{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.fig span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:13px/1.3 ui-monospace,monospace;color:var(--muted)}
+.fig b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 clamp(16px,2vw,21px)/1.25 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.group{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px}
+.group button{width:44px;height:44px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center;transition:color .2s,background .2s}
+.group button:hover{color:var(--ink)}
+.group button[aria-pressed=true]{background:var(--sunken);color:var(--ink)}
+.group svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#play .pause,#play[aria-pressed=true] .start{display:none}#play[aria-pressed=true] .pause{display:block}
+#count{font:13px ui-monospace,monospace;color:var(--muted)}
+#scrub{width:100%;height:32px;accent-color:var(--teal);margin:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#work{padding:0 max(4vw,16px) 48px}
+#work h3{font:600 20px/1.25 system-ui,sans-serif;margin:8px 0 12px}
+#steps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+#steps li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center;padding:6px 12px;border-radius:6px;color:var(--muted);transition:background .2s,color .2s,opacity .3s}
+#steps li[hidden]{display:none}
+#steps li:not(.now){cursor:pointer}#steps li:not(.now):hover{background:var(--sunken)}
+#steps li:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#steps li.now{background:var(--raised);color:var(--ink);box-shadow:inset 3px 0 0 var(--accent)}
+#steps small{font:13px/1.3 ui-monospace,monospace}
+#steps .m{font-size:16px;line-height:1.8}
+#eq .katex,#steps li>*{transition:opacity .2s}#eq.side .katex,#steps .side>*{opacity:.6}
+#work p{margin:-4px 0 12px;color:var(--muted);font-size:15px}
+@media(min-width:861px){.panel{position:sticky;top:16px}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Day 7 equations</h1>
+<p class="meta">Part 2 · 812 statements · 928 elements · 6 statements place X at 15118,10591</p>
+</div></header>
+<main>
+<section class="stage">
+<svg id="graph" viewBox="0 0 640 600" role="img" aria-label="The elements around X and the statements linking them"></svg>
+<p id="legend"><span class="l-in">in the X equation</span><span class="l-gone">substituted away</span><span class="l-known">placed</span></p>
+</section>
+<section class="panel">
+<div class="controls">
+<div class="group">
+<button id="prev" aria-label="Previous step" title="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+<button id="play" aria-label="Play" title="Play" aria-pressed="false"><svg class="start" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+<button id="next" aria-label="Next step" title="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+</div>
+<span id="count"></span>
+</div>
+<input id="scrub" type="range" min="0" value="0" aria-label="Step">
+<div aria-live="polite"><p id="phase"></p><h2 id="title"></h2></div>
+<p id="text"></p>
+<div id="eq"></div>
+<div id="figs"></div>
+
+</section>
+</main>
+<section id="work">
+<h3>The derivation so far</h3>
+<p>Full colour changes the X equation. Paler lines work on a statement that was looked up.</p>
+<ol id="steps"></ol>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+{
+const NODES={X:[320,40,1],QTCBFF:[140,150,-1],GWSHD:[500,150,1],J:[140,290,-1],DFD:[500,290,1],FFFW:[320,380,1],QMWGPB:[320,470,-1],TJF:[140,545,-1],THKPGV:[500,545,1]};
+const POSITION_LABEL={X:[-40,0,'end'],TJF:[0,46,'middle']};
+const LINES={
+  720:{kind:'between',el:'X',ends:['QTCBFF','GWSHD'],say:'X is between QTCBFF and GWSHD'},
+  522:{kind:'offset',el:'J',from:'QTCBFF',by:'−52,+159',say:'J is −52,+159 from QTCBFF'},
+  408:{kind:'offset',el:'GWSHD',from:'DFD',by:'+52,−159',say:'GWSHD is +52,−159 from DFD'},
+  656:{kind:'between',el:'FFFW',ends:['J','DFD'],say:'FFFW is between J and DFD'},
+  497:{kind:'between',el:'QMWGPB',ends:['THKPGV','FFFW'],say:'QMWGPB is between THKPGV and FFFW'},
+  518:{kind:'between',el:'QMWGPB',ends:['TJF','THKPGV'],say:'QMWGPB is between TJF and THKPGV'}};
+const N=s=>`\\mathrm{${s}}`;
+const V=(x,y)=>`(${x},\\,${y})`;
+const D=V(52,-159);
+const X0=['QTCBFF','GWSHD'];
+const STEPS=[
+  {line:720,eqn:'x',phase:'Line 720 · start at X',title:'X is between QTCBFF and GWSHD',
+   text:'A between is the average of its two ends, so twice X is their sum. This is the X equation; every later step in full colour changes it.',
+   tex:`2${N('X')} = ${N('QTCBFF')} + ${N('GWSHD')}`,in:X0},
+  {line:522,phase:'Line 522 · look up QTCBFF',title:'J is −52,+159 from QTCBFF',
+   text:'QTCBFF has no statement of its own. This one mentions it, but places J instead.',
+   tex:`${N('J')} = ${N('QTCBFF')} + ${V(-52,159)}`,in:X0},
+  {phase:'Rearrange line 522',title:'Move the offset across',
+   text:'Subtract the offset from both sides so QTCBFF stands alone. No arithmetic yet.',
+   tex:`${N('QTCBFF')} = ${N('J')} - ${V(-52,159)}`,in:X0},
+  {phase:'Simplify line 522',title:'Subtracting flips both signs',
+   text:'Taking away −52,+159 adds 52,−159, and x stays first: QTCBFF is +52,−159 from J.',
+   tex:`${N('QTCBFF')} = ${N('J')} + ${D}`,in:X0},
+  {eqn:'x',phase:'Substitute',title:'Put QTCBFF into the X equation',
+   text:'QTCBFF is replaced by what line 522 says it equals, bracket and all.',
+   tex:`2${N('X')} = \\big(${N('J')} + ${D}\\big) + ${N('GWSHD')}`,in:['J','GWSHD'],gone:['QTCBFF']},
+  {line:408,phase:'Line 408 · look up GWSHD',title:'GWSHD is +52,−159 from DFD',
+   text:'This line already places GWSHD, so it needs no rearranging. The offset is the same one that links QTCBFF to J.',
+   tex:`${N('GWSHD')} = ${N('DFD')} + ${D}`,in:['J','GWSHD'],gone:['QTCBFF']},
+  {eqn:'x',phase:'Substitute',title:'Put GWSHD into the X equation',
+   text:'GWSHD is replaced the same way. Nothing is added up yet.',
+   tex:`2${N('X')} = \\big(${N('J')} + ${D}\\big) + \\big(${N('DFD')} + ${D}\\big)`,in:['J','DFD'],gone:['QTCBFF','GWSHD']},
+  {eqn:'x',phase:'Simplify',title:'Add the two offsets',
+   text:'Drop the brackets and add the two points: 52 + 52 = 104 and −159 − 159 = −318.',
+   tex:`2${N('X')} = ${N('J')} + ${N('DFD')} + ${V(104,-318)}`,in:['J','DFD'],gone:['QTCBFF','GWSHD']},
+  {line:656,phase:'Line 656 · look up J + DFD',title:'FFFW is between J and DFD',
+   text:'The X equation only needs the sum J + DFD, and this line gives exactly that sum. J and DFD are never placed one at a time; the path search kept trying to, which is why it failed.',
+   tex:`2${N('FFFW')} = ${N('J')} + ${N('DFD')}`,in:['J','DFD'],gone:['QTCBFF','GWSHD']},
+  {eqn:'x',phase:'Substitute',title:'Swap J + DFD for 2·FFFW',
+   text:'The sum is replaced as a whole. The offset is left as it is.',
+   tex:`2${N('X')} = 2${N('FFFW')} + ${V(104,-318)}`,in:['FFFW'],gone:['QTCBFF','GWSHD','J','DFD']},
+  {eqn:'x',phase:'Simplify',title:'Halve both sides',
+   text:'2X, 2·FFFW and the offset all halve: 104 / 2 = 52 and −318 / 2 = −159.',
+   tex:`${N('X')} = ${N('FFFW')} + ${D}`,in:['FFFW'],gone:['QTCBFF','GWSHD','J','DFD']},
+  {line:497,phase:'Line 497 · look up FFFW',title:'QMWGPB is between THKPGV and FFFW',
+   text:'Line 656 is already used, so look for another statement that mentions FFFW. This between has it as one end.',
+   tex:`2${N('QMWGPB')} = ${N('THKPGV')} + ${N('FFFW')}`,in:['FFFW'],gone:['QTCBFF','GWSHD','J','DFD']},
+  {line:518,phase:'Line 518 · look up QMWGPB',title:'QMWGPB is between TJF and THKPGV',
+   text:'A second between with the same middle and one shared end, THKPGV.',
+   tex:`2${N('QMWGPB')} = ${N('TJF')} + ${N('THKPGV')}`,in:['FFFW'],gone:['QTCBFF','GWSHD','J','DFD']},
+  {phase:'Combine lines 497 and 518',title:'Both equal 2·QMWGPB',
+   text:'Two things equal to the same thing are equal to each other.',
+   tex:`${N('THKPGV')} + ${N('FFFW')} = ${N('TJF')} + ${N('THKPGV')}`,in:['FFFW'],gone:['QTCBFF','GWSHD','J','DFD','QMWGPB']},
+  {phase:'Simplify',title:'THKPGV cancels',
+   text:'Take THKPGV from both sides: FFFW and TJF are the same point.',
+   tex:`${N('FFFW')} = ${N('TJF')}`,in:['FFFW'],gone:['QTCBFF','GWSHD','J','DFD','QMWGPB','THKPGV']},
+  {eqn:'x',phase:'Substitute',title:'Put TJF into the X equation',
+   text:'Six statements reduce X to one known offset from TJF. None of them is an at.',
+   tex:`${N('X')} = ${N('TJF')} + ${D}`,in:['TJF'],gone:['QTCBFF','GWSHD','J','DFD','QMWGPB','THKPGV','FFFW']},
+  {phase:'Look up TJF',title:'The solver places TJF',
+   text:'TJF is pinned down by elimination over the other statements, the same way as above but across hundreds of them.',
+   tex:`${N('TJF')} = ${V(15066,10750)}`,in:['TJF'],gone:['QTCBFF','GWSHD','J','DFD','QMWGPB','THKPGV','FFFW'],known:{TJF:'15066,10750'}},
+  {eqn:'x',phase:'Substitute',title:'Put TJF’s position in',
+   text:'TJF is replaced by its coordinates. Still no adding.',
+   tex:`${N('X')} = ${V(15066,10750)} + ${D}`,in:[],gone:['QTCBFF','GWSHD','J','DFD','QMWGPB','THKPGV','FFFW'],known:{TJF:'15066,10750'}},
+  {eqn:'x',phase:'Simplify · answer',title:'X is at 15118,10591',
+   text:'15066 + 52 = 15118 and 10750 − 159 = 10591. QTCBFF, J, GWSHD and DFD are never placed, even by the full solve.',
+   tex:`${N('X')} = ${V(15118,10591)}`,in:[],gone:['QTCBFF','GWSHD','J','DFD','QMWGPB','THKPGV'],known:{X:'15118,10591',TJF:'15066,10750',FFFW:'15066,10750'}}];
+
+const ui=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const math=(tex,el)=>{if(window.katex)katex.render(tex,el,{throwOnError:false});else el.textContent=tex};
+const lineNodes=l=>{const s=LINES[l];return s.kind==='between'?[s.el,...s.ends]:[s.el,s.from]};
+
+const toward=([x1,y1],[x2,y2],gap)=>{const d=Math.hypot(x2-x1,y2-y1);return[x2-(x2-x1)*gap/d,y2-(y2-y1)*gap/d]};
+const segment=(a,b,cls,line)=>{const[x1,y1]=toward(NODES[b],NODES[a],34),[x2,y2]=toward(NODES[a],NODES[b],34);
+  return`<line class="edge ${cls}" data-line="${line}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${cls==='offset'?' marker-end="url(#arrow)"':''}/>`};
+const edges=Object.entries(LINES).map(([line,s])=>s.kind==='between'
+  ?s.ends.map(end=>segment(s.el,end,'between',line)).join('')
+  :segment(s.from,s.el,'offset',line)).join('');
+const tags=Object.entries(LINES).map(([line,s])=>{
+  const[ex,ey]=NODES[s.el],far=s.kind==='between'?s.ends.map(e=>NODES[e]):[NODES[s.from]];
+  const mx=far.reduce((t,p)=>t+p[0],ex)/(far.length+1),my=far.reduce((t,p)=>t+p[1],ey)/(far.length+1);
+  const text=s.kind==='offset'?`${line} · ${s.by}`:line,side=s.kind==='offset'?(mx>320?-1:1):0;
+  return`<text class="tag" data-line="${line}" x="${mx+side*10}" y="${my+6}" text-anchor="${['end','middle','start'][side+1]}">${esc(text)}</text>`}).join('');
+const nodes=Object.entries(NODES).map(([name,[x,y,side]])=>{
+  const lx=x+side*40,anchor=side>0?'start':'end',[pdx,pdy,panchor]=POSITION_LABEL[name]||[side*40,24,anchor];
+  return`<g class="node" data-node="${name}"><circle cx="${x}" cy="${y}" r="26"/><text x="${lx}" y="${y}" text-anchor="${anchor}">${esc(name)}</text><text class="pos" x="${x+pdx}" y="${y+pdy}" text-anchor="${panchor}"></text></g>`}).join('');
+ui('graph').innerHTML=`<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>${edges}${tags}${nodes}`;
+
+ui('steps').innerHTML=STEPS.map((s,i)=>`<li data-i="${i}" role="button" tabindex="0" title="Go to step ${i+1}"${s.eqn?'':' class="side"'}><small>${s.line?`line ${s.line}`:esc(s.phase.toLowerCase())}</small><div class="m"></div></li>`).reverse().join('');
+const items=[...ui('steps').children].reverse();
+items.forEach((li,i)=>math(STEPS[i].tex,li.querySelector('.m')));
+
+let cur=0,playing=false,timer=0;
+const seen=i=>{const lines=STEPS.slice(0,i+1).map(s=>s.line).filter(Boolean);return{lines,nodes:new Set(['X',...lines.flatMap(lineNodes)])}};
+const show=()=>{
+  const s=STEPS[cur],{lines,nodes:on}=seen(cur),known=s.known||{};
+  ui('phase').textContent=s.phase;ui('title').textContent=s.title;ui('text').textContent=s.text;math(s.tex,ui('eq'));ui('eq').classList.toggle('side',!s.eqn);
+  const used=lines.length;
+  ui('figs').innerHTML=[['Operation',s.line||s.phase.startsWith('Look')?'look up':s.phase.split(' ')[0].toLowerCase()],['X still needs',s.in.length?s.in.join(', '):'nothing'],['Lines used',`${used} of 812`]]
+    .map(([l,v])=>`<div class="fig"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');
+  document.querySelectorAll('.edge,.tag').forEach(e=>{const l=+e.dataset.line;e.classList.toggle('on',lines.includes(l));e.classList.toggle('now',l===s.line)});
+  document.querySelectorAll('.node').forEach(g=>{const n=g.dataset.node;
+    g.classList.toggle('on',on.has(n));g.classList.toggle('in',s.in.includes(n));
+    g.classList.toggle('gone',(s.gone||[]).includes(n));g.classList.toggle('known',n in known);
+    g.querySelector('.pos').textContent=known[n]||''});
+  items.forEach((li,i)=>{li.hidden=i>cur;li.classList.toggle('now',i===cur)});
+  ui('count').textContent=`Step ${cur+1} of ${STEPS.length}`;ui('scrub').value=cur};
+const go=i=>{clearTimeout(timer);cur=Math.max(0,Math.min(STEPS.length-1,i));show();
+  if(playing)timer=setTimeout(()=>cur<STEPS.length-1?go(cur+1):setPlaying(false),2600)};
+const setPlaying=on=>{playing=on;clearTimeout(timer);const b=ui('play');b.setAttribute('aria-pressed',on);b.ariaLabel=b.title=on?'Pause':'Play';
+  if(on)go(cur===STEPS.length-1?0:cur+1)};
+ui('prev').addEventListener('click',()=>{setPlaying(false);go(cur-1)});
+ui('next').addEventListener('click',()=>{setPlaying(false);go(cur+1)});
+ui('play').addEventListener('click',()=>setPlaying(!playing));
+ui('scrub').max=STEPS.length-1;
+ui('scrub').addEventListener('input',e=>{setPlaying(false);go(+e.target.value)});
+const pick=e=>{const li=e.target.closest('li[data-i]');if(!li)return;setPlaying(false);go(+li.dataset.i)};
+ui('steps').addEventListener('click',pick);
+ui('steps').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;e.preventDefault();e.stopPropagation();pick(e)});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'&&e.key===' ')return;
+  if(e.key==='ArrowRight'){setPlaying(false);go(cur+1)}if(e.key==='ArrowLeft'){setPlaying(false);go(cur-1)}
+  if(e.key===' '){e.preventDefault();setPlaying(!playing)}});
+go(0);
+}
+</script>
+</body>
+</html>
