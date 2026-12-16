@@ -9,15 +9,30 @@ fn main() {
 
     assert_eq!(part1(&mut test_map), 1853455, "part 1 failed");
     time(|| part1(&mut map));
+
+    assert_eq!(part2(&mut test_map), 2663193, "part 2 failed");
+    time(|| part2(&mut MainBoard::read(INPUT_PREFIX)));
 }
 
 fn part1(map: &mut MainBoard) -> i64 {
+    repair(map, false);
+    // map.debug();
+    map.print()
+}
+
+fn part2(map: &mut MainBoard) -> i64 {
+    repair(map, true);
+    map.print()
+}
+
+fn repair(map: &mut MainBoard, prevent_early_loops: bool) {
     loop {
         let mut updated = 0;
         let elements_to_check: Vec<(usize, usize)> = map.damaged.iter().copied().collect();
         for (x,y) in elements_to_check {
             let neighbours_allowing_connections: HashMap<TracePosition, ConnectionType> = map.neighbours(x, y)
                 .into_iter()
+                .filter(|&(pos, _)| !(prevent_early_loops && map.closes_loop_early(x, y, pos)))
                 .filter_map(|(pos, nb)| {
                     let connection_type = nb.allows_connection(pos.reversed())?;
                     Some((pos, connection_type))
@@ -43,8 +58,6 @@ fn part1(map: &mut MainBoard) -> i64 {
             break;
         }
     }
-    map.debug();
-    map.print()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +166,16 @@ impl TracePosition {
             TracePosition::Left => TracePosition::Right,
         }
     }
+
+    /// Can be out of bounds: wrapping_sub turns 0 - 1 into usize::MAX instead of panicking, so a bounds check drops it.
+    fn neighbour_of(self, x: usize, y: usize) -> (usize, usize) {
+        match self {
+            TracePosition::Top => (x.wrapping_sub(1), y),
+            TracePosition::Bottom => (x + 1, y),
+            TracePosition::Left => (x, y.wrapping_sub(1)),
+            TracePosition::Right => (x, y + 1),
+        }
+    }
 }
 
 impl TryFrom<char> for MainBoardTraces {
@@ -179,9 +202,12 @@ struct MainBoard {
     damaged: HashSet<(usize, usize)>,
     traces: HashSet<(usize, usize)>,
     corners: HashSet<(usize, usize)>,
+    /// Each end of an unfinished line, mapped to the other end of the same line.
+    line_ends: HashMap<(usize, usize), (usize, usize)>,
 }
 
 impl MainBoard {
+    #[allow(dead_code)] // switched on by uncommenting map.debug() in part1
     fn debug(&self) {
         for line in &self.grid {
             println!("{}", line.iter().map(|trace| trace.symbol()).collect::<String>());
@@ -200,16 +226,14 @@ impl MainBoard {
         let damaged = positions_where(&grid, |trace| trace == MainBoardTraces::Damaged);
         let traces = positions_where(&grid, MainBoardTraces::is_trace);
         let corners = positions_where(&grid, MainBoardTraces::is_corner);
-        MainBoard { grid, damaged, traces, corners }
+        let mut board = MainBoard { grid, damaged, traces, corners, line_ends: HashMap::new() };
+        board.build_line_ends();
+        board
     }
 
     // fn damaged(&self) -> &HashSet<(usize, usize)> {
     //     &self.damaged
     // }
-
-    fn traces(&self) -> &HashSet<(usize, usize)> {
-        &self.traces
-    }
 
     fn print(&self) -> i64 {
         self.traces
@@ -231,21 +255,71 @@ impl MainBoard {
             self.corners.insert((x, y));
         }
         self.grid[x][y] = replacement;
+
+        let new_connections_to_dots: Vec<(usize, usize)> = self.neighbours(x, y)
+            .into_iter()
+            .filter(|&(pos, nb)| nb == MainBoardTraces::Damaged && replacement.allows_connection(pos).is_some())
+            .map(|(pos, _)| pos.neighbour_of(x, y))
+            .collect();
+        for dot in new_connections_to_dots {
+            self.connect((x, y), dot);
+        }
     }
 
     /// The in-bounds positions above, below, left and right of `grid[x][y]`; no diagonals.
     fn neighbours(&self, x: usize, y: usize) -> HashMap<TracePosition, MainBoardTraces> {
-        // wrapping_sub turns 0 - 1 into usize::MAX instead of panicking, so the bounds check below in the filter drops it
-        [
-            (TracePosition::Top, (x.wrapping_sub(1), y)),
-            (TracePosition::Bottom, (x + 1, y)),
-            (TracePosition::Left, (x, y.wrapping_sub(1))),
-            (TracePosition::Right, (x, y + 1)),
-        ]
-        .into_iter()
-        .filter(|&(_, (x, y))| x < self.grid.len() && y < self.grid[x].len())
-        .map(|(pos, (x, y))| (pos, self.grid[x][y]))
-        .collect()
+        [TracePosition::Top, TracePosition::Bottom, TracePosition::Left, TracePosition::Right]
+            .into_iter()
+            .map(|pos| (pos, pos.neighbour_of(x, y)))
+            .filter(|&(_, (x, y))| x < self.grid.len() && y < self.grid[x].len())
+            .map(|(pos, (x, y))| (pos, self.grid[x][y]))
+            .collect()
+    }
+
+    /// Connecting `(x, y)` to its neighbour on `side` would close a loop before every cell is part of it.
+    fn closes_loop_early(&self, x: usize, y: usize, side: TracePosition) -> bool {
+        self.line_ends.get(&(x, y)) == Some(&side.neighbour_of(x, y)) && !self.only_one_line_left()
+    }
+
+    fn only_one_line_left(&self) -> bool {
+        self.line_ends.len() == 2 && self.damaged.iter().all(|&(x, y)| self.has_must_neighbour(x, y))
+    }
+
+    fn has_must_neighbour(&self, x: usize, y: usize) -> bool {
+        self.neighbours(x, y)
+            .into_iter()
+            .any(|(pos, nb)| nb.allows_connection(pos.reversed()) == Some(ConnectionType::Must))
+    }
+
+    fn build_line_ends(&mut self) {
+        for i in 0..self.grid.len() {
+            for j in 0..self.grid[i].len() {
+                for side in [TracePosition::Right, TracePosition::Bottom] {
+                    if self.is_connected(i, j, side) {
+                        let neighbour = side.neighbour_of(i, j);
+                        self.connect((i, j), neighbour);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Both cells allow the connection, and at least one of them insists on it.
+    fn is_connected(&self, x: usize, y: usize, side: TracePosition) -> bool {
+        let here = self.grid[x][y].allows_connection(side);
+        let there = self.neighbours(x, y).get(&side).and_then(|nb| nb.allows_connection(side.reversed()));
+        matches!(
+            (here, there),
+            (Some(ConnectionType::Must), Some(_)) | (Some(_), Some(ConnectionType::Must))
+        )
+    }
+
+    /// A cell not on any line yet counts as its own far end.
+    fn connect(&mut self, a: (usize, usize), b: (usize, usize)) {
+        let a_far_end = self.line_ends.remove(&a).unwrap_or(a);
+        let b_far_end = self.line_ends.remove(&b).unwrap_or(b);
+        self.line_ends.insert(a_far_end, b_far_end);
+        self.line_ends.insert(b_far_end, a_far_end);
     }
 }
 
