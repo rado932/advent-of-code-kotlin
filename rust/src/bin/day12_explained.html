@@ -151,12 +151,9 @@ canvas, svg { max-width: 100%; height: auto; }
 .film-now { display: grid; grid-template-columns: auto 1fr; gap: 12px 24px; }
 .tile { border-top: 2px solid var(--fg); padding-top: 6px; }
 .tile.wide { grid-column: 1 / -1; }
-.tile strong { display: block; font: 700 1.9rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
-.tile.wide strong { font-size: 2.3rem; }
-.tile strong.long, .tile.wide strong.long { font-size: 1.6rem; line-height: 1.4; }
+.tile strong { display: block; font: 700 2.3rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
+.tile strong.long { font-size: 1.6rem; line-height: 1.65; }
 .tile .label { display: block; }
-.reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-.tile small { color: var(--muted); font-size: 0.85rem; }
 .tile.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .tile.versus strong { font-size: 1.45rem; line-height: 1.4; }
 .roll { position: relative; overflow: hidden; }
@@ -251,7 +248,7 @@ dl.facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numer
       <h1>A maze six trillion cells wide, crossed in 24 milliseconds</h1>
       <p class="lede">The workshop is a room made of rooms made of rooms, eight levels deep. Walking it cell by cell would take half a billion years. The solver never walks it. It measures each small room once, then repeats one small step nine times.</p>
     </div>
-    <canvas id="hero-maze" width="1120" height="580" role="img" aria-label="The small input's first map as a slowly turning block model, with a route traced across it"></canvas>
+    <canvas id="hero-maze" width="1120" height="640" role="img" aria-label="The small input's first map as a slowly turning block model, with a route traced across it"></canvas>
     <div class="stats">
       <div class="stat"><strong>3.8 × 10<sup>25</sup></strong><span>cells in the full map</span></div>
       <div class="stat"><strong>1,088,098</strong><span>connections the solver checks</span></div>
@@ -279,11 +276,10 @@ dl.facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numer
       </div>
       <aside>
         <div class="film-now">
-          <div class="tile"><span class="label">Level</span><span class="reading"><strong id="film-level" class="roll">1</strong><small>of 9</small></span></div>
-          <div class="tile"><span class="label">Width</span><span class="reading"><strong id="film-width" class="roll">25</strong><small>cells</small></span></div>
-          <div class="tile wide"><span class="label" id="film-steps-label">Fewest steps</span><strong id="film-steps">0</strong></div>
+          <div class="tile"><span class="label">Level (of 9)</span><strong id="film-level" class="roll">1</strong></div>
+          <div class="tile"><span class="label" id="film-steps-label">Fewest steps</span><strong id="film-steps">0</strong></div>
           <div class="tile wide versus">
-            <div><span class="label">Map size</span><span class="reading"><strong id="film-cells" class="roll"></strong><small>cells</small></span></div>
+            <div><span class="label">Map size (cells)</span><strong id="film-cells" class="roll"></strong></div>
             <div><span class="label">Connections searched</span><strong id="film-connections"></strong></div>
           </div>
         </div>
@@ -769,6 +765,21 @@ function rgb(color) {
 }
 const pack = ([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 const mix = (from, to, amount) => from.map((value, i) => Math.round(value + (to[i] - value) * amount));
+const lerp = (from, to, amount) => from + (to - from) * amount;
+
+function hsl([red, green, blue]) {
+  const r = red / 255, g = green / 255, b = blue / 255;
+  const max = Math.max(r, g, b), spread = max - Math.min(r, g, b), lightness = max - spread / 2;
+  if (spread === 0) return [0, 0, lightness];
+  const sixth = max === r ? ((g - b) / spread) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
+  return [sixth * 60, spread / (1 - Math.abs(2 * lightness - 1)), lightness];
+}
+
+/** Blends along the shorter way round the colour wheel, so the half-way colour stays vivid and never goes grey. */
+function blendByHue(from, to, amount) {
+  const turn = ((to[0] - from[0] + 540) % 360) - 180;
+  return `hsl(${from[0] + turn * amount} ${lerp(from[1], to[1], amount) * 100}% ${lerp(from[2], to[2], amount) * 100}%)`;
+}
 
 function segmented(container, options, initial, onChange) {
   const buttons = options.map(({ value, label }) => {
@@ -908,12 +919,11 @@ const EXAMPLE_FILM = buildFilmData(EXAMPLE_ROOMS, LEVELS);
 function createStagePainter(canvas) {
   const ctx = canvas.getContext('2d');
   const sprite = document.createElement('canvas'), spriteCtx = sprite.getContext('2d');
-  const WORLD = 720, TRAIL = 0.2;
+  const WORLD = 720, TRAIL = 0.2, DOOR_ON_LINE = 1 / 30;
   let data = null, grid = 0, middle = 0, spriteImage = null;
   let colors = {}, tones = {}, accentRgb, accentHsl, routeHsl, softRgb, visitedRgb, floorRgb, wallRgb, bgRgb;
 
   const smooth = (value) => { const t = Math.min(1, Math.max(0, value)); return t * t * (3 - 2 * t); };
-  const lerp = (from, to, amount) => from + (to - from) * amount;
   const withAlpha = (alpha, draw) => { ctx.save(); ctx.globalAlpha *= alpha; draw(); ctx.restore(); };
   const doorAt = (x, y, cell, side) => [[x, y + cell / 2], [x + cell, y + cell / 2], [x + cell / 2, y], [x + cell / 2, y + cell]][side];
   const lineWidth = (size) => Math.min(size / 110, (size / grid) * 0.14);
@@ -933,20 +943,6 @@ function createStagePainter(canvas) {
     wallRgb = rgb(css('--wall'));
     bgRgb = rgb(colors.bg);
     visitedRgb = mix(accentRgb, floorRgb, 0.6);
-  }
-
-  function hsl([red, green, blue]) {
-    const r = red / 255, g = green / 255, b = blue / 255;
-    const max = Math.max(r, g, b), spread = max - Math.min(r, g, b), lightness = max - spread / 2;
-    if (spread === 0) return [0, 0, lightness];
-    const sixth = max === r ? ((g - b) / spread) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
-    return [sixth * 60, spread / (1 - Math.abs(2 * lightness - 1)), lightness];
-  }
-
-  /** Blends along the shorter way round the colour wheel, so the half-way colour stays vivid and never goes grey. */
-  function blendByHue(from, to, amount) {
-    const turn = ((to[0] - from[0] + 540) % 360) - 180;
-    return `hsl(${from[0] + turn * amount} ${lerp(from[1], to[1], amount) * 100}% ${lerp(from[2], to[2], amount) * 100}%)`;
   }
 
   function lengthsAlong(points) {
@@ -1131,22 +1127,33 @@ function createStagePainter(canvas) {
     else drawSummaryGrid(stage, x, y, size, time, floodAlpha);
   }
 
+  // The doors a line ends on take the line's colour, a little larger than the grey door underneath.
+  function drawLineEnds(points, radius, color) {
+    ctx.fillStyle = color;
+    [points[0], points[points.length - 1]].forEach(([endX, endY]) => {
+      ctx.beginPath();
+      ctx.arc(endX, endY, radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
   function drawRouteLayer(stage, x, y, size, fraction) {
     const width = routeWidth(stage, size);
     if (stage > 1) {
       // The block solved one level down arrives as one more connection to search: one line, one number, search colour.
       const cell = size / grid, blockY = y + middle * cell;
-      strokeRoute(summaryPoints(stage - 1, x, blockY, cell), 1, width, colors.accent);
+      const solvedLine = summaryPoints(stage - 1, x, blockY, cell);
+      strokeRoute(solvedLine, 1, width, colors.accent);
+      drawLineEnds(solvedLine, cell * DOOR_ON_LINE, colors.accent);
       drawBadge(x + cell / 2, blockY + cell / 2, stepsOfStage(data, stage - 1), size, tones.search);
     }
     strokeRoute(routePoints(stage, x, y, size), fraction, width, colors.route);
     if (stage > 1) drawBadges(stage, x, y, size, smooth((fraction - 0.7) / 0.3));
   }
 
-  /** Pull back from a solved stage. Its route straightens and turns from route colour to search colour, half of it by the time the camera lands. */
+  /** Pull back from a solved stage. The route straightens and turns from route colour to search colour, in step with the camera. */
   function drawZoom(stage, progress) {
-    const camera = smooth(progress / 0.7);
-    const straightened = 0.5 * camera + 0.5 * smooth((progress - 0.72) / 0.28);
+    const camera = smooth(progress);
     const crossfade = smooth((camera - 0.3) / 0.4), fadeIn = smooth((camera - 0.15) / 0.7);
     const cell = WORLD / grid, scale = grid ** (1 - camera);
     const outer = data.stages[stage + 1], solved = data.stages[stage];
@@ -1162,10 +1169,12 @@ function createStagePainter(canvas) {
     withAlpha(1 - crossfade, () => drawStage(stage, x, y, cell, 0, 0));
     withAlpha(crossfade, () => drawSummaryCell(x, y, cell, outer.children[solved.kind], solved.kind, null));
     const width = lerp(routeWidth(stage, WORLD), lineWidth(WORLD), camera) / scale;
-    const color = blendByHue(routeHsl, accentHsl, straightened);
-    strokeRoute(straighten(routePoints(stage, x, y, cell), summaryPoints(stage, x, y, cell), straightened), 1, width, color);
+    const color = blendByHue(routeHsl, accentHsl, camera);
+    const line = straighten(routePoints(stage, x, y, cell), summaryPoints(stage, x, y, cell), camera);
+    strokeRoute(line, 1, width, color);
+    drawLineEnds(line, lerp(width / 2, cell * DOOR_ON_LINE, camera), color);
     if (stage > 1) drawBadges(stage, x, y, cell, 1 - smooth(progress / 0.25));
-    withAlpha(smooth((progress - 0.8) / 0.2), () => drawBadge(x + cell / 2, y + cell / 2, stepsOfStage(data, stage), WORLD, tones.search));
+    withAlpha(smooth((progress - 0.7) / 0.3), () => drawBadge(x + cell / 2, y + cell / 2, stepsOfStage(data, stage), WORLD, tones.search));
     ctx.restore();
   }
 
@@ -1241,7 +1250,7 @@ function createStagePainter(canvas) {
 
   let now = 0, playing = false, speed = 1, lastStamp = null, frameId = 0;
 
-  const panel = { level: $('#film-level'), width: $('#film-width'), steps: $('#film-steps'), stepsLabel: $('#film-steps-label'), caption: $('#film-caption'),
+  const panel = { level: $('#film-level'), steps: $('#film-steps'), stepsLabel: $('#film-steps-label'), caption: $('#film-caption'),
     cells: $('#film-cells'), connections: $('#film-connections') };
   const scrub = $('#film-scrub'), showReplay = replayOverlay(canvas, restart);
   const shownText = new Map();
@@ -1267,17 +1276,6 @@ function createStagePainter(canvas) {
     leaving.animate([{ transform: 'none' }, { transform: 'translateY(-100%)' }], timing);
     arriving.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], timing).onfinish = () => leaving.remove();
   }
-
-  /** Holds the width of the longest value the film will show, so the unit beside the number never moves. */
-  function reserveWidth(element, valueAt) {
-    const lengths = Array.from({ length: LAST }, (_, index) => valueAt(index + 1).replace(/<[^>]+>/g, '').length);
-    const longest = Math.max(...lengths);
-    element.classList.toggle('long', longest > 11);
-    element.style.minWidth = `${longest}ch`;
-  }
-
-  const widthText = (stage) => format(cellsWideAt(data, stage));
-  const mapSizeText = (stage) => formatLarge(cellsWideAt(data, stage) ** 2, 1e9);
 
   let ladderRows = [];
   function buildLadder() {
@@ -1311,11 +1309,10 @@ function createStagePainter(canvas) {
   function describe(stage, kind, progress) {
     const total = stepsOfStage(data, stage), found = kind !== 'flood';
     rollText(panel.level, String(stage));
-    rollText(panel.width, widthText(stage));
     setText(panel.stepsLabel, found ? 'Fewest steps' : 'Flooding, steps so far');
     setText(panel.steps, format(found ? total : Math.round(progress * total)));
     setText(panel.caption, captionFor(stage, kind, total));
-    rollText(panel.cells, mapSizeText(stage));
+    rollText(panel.cells, formatLarge(cellsWideAt(data, stage) ** 2, 1e9));
     const searchedHere = found ? data.stages[stage].connections : Math.round(progress * data.stages[stage].connections);
     setText(panel.connections, format(connectionsUpTo(data, stage - 1) + searchedHere));
     ladderRows.forEach((row, index) => {
@@ -1386,8 +1383,6 @@ function createStagePainter(canvas) {
     painter.use(data);
     $('#film-note').textContent = input.note;
     buildLadder();
-    reserveWidth(panel.width, widthText);
-    reserveWidth(panel.cells, mapSizeText);
   }
 
   $('#film-play').addEventListener('click', () => (playing ? pause() : play()));
@@ -1430,38 +1425,57 @@ function svgElement(parent, tag, attributes) {
   new IntersectionObserver(([title]) => $('#topbar').classList.toggle('is-shown', !title.isIntersecting)).observe($('.hero h1'));
 })();
 
-/* ---------- hero: the small input's first map as a slowly turning block model, with a route that moves on ---------- */
+/* ---------- hero: the small input's first map as a slowly turning block model, with a route that keeps changing its end ---------- */
 (function heroMaze() {
   const canvas = $('#hero-maze'), ctx = canvas.getContext('2d');
-  const { cells } = EXAMPLE_FILM.flat, size = cells.size, half = size / 2, lattice = size + 1;
-  const WALL_HEIGHT = 0.6, PITCH = 0.66, EYE_DISTANCE = 70, FOCAL = 1750, CENTRE_Y = 250, START_ANGLE = Math.PI / 4;
-  const TURN_MS = 90000, RETRACT_MS = 1200, SEARCH_MS = 1800, TRACE_MS = 1500, REST_MS = 30000, REST_SPREAD_MS = 5000, LEG_COUNT = 4;
-  const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
+  // The scene is drawn twice: only the search and the route, then everything solid. The solid one goes on top at WALL_ALPHA.
+  // Walls become even glass, and a stretch of route with no wall in front of it stays fully opaque.
+  const solidLayer = document.createElement('canvas'), solidCtx = solidLayer.getContext('2d');
+  const { cells } = EXAMPLE_FILM.flat, size = cells.size, half = size / 2;
+  const WALL_HEIGHT = 1.2, WALL_ALPHA = 0.8, ROUTE_WIDTH = 0.36, SEARCH_WIDTH = 0.24, SEARCH_HEIGHT = 0.6 * WALL_HEIGHT;
+  const PITCH = 0.66, EYE_DISTANCE = 70, FOCAL = 1750, CENTRE_Y = 272, START_ANGLE = Math.PI / 4;
+  const TURN_MS = 450000, WITHDRAW_MS = 1200, SEARCH_MS = 1800, CHOOSE_MS = 1000, REST_MS = 30000, REST_SPREAD_MS = 5000, ROUTE_COUNT = 4;
+  const WHITE = [255, 255, 255], BLACK = [0, 0, 0], EVERY_SIDE = { east: true, west: true, south: true, north: true };
   const paint = (color) => `rgb(${color.join(',')})`;
   const between = (value, start, length) => Math.min(1, Math.max(0, (value - start) / length));
+  const shades = (color, topLift, sideShade) => ({ top: paint(mix(color, WHITE, topLift)), side: paint(mix(color, BLACK, sideShade)),
+    shade: paint(mix(color, BLACK, sideShade + 0.3)) });
   const isWallAt = (row, column) => row >= 0 && row < size && column >= 0 && column < size && cells.isWall[row * size + column] === 1;
-  const wallCells = [...cells.isWall.keys()].filter((cell) => cells.isWall[cell]);
-  const legs = chooseLegs();
+  const centreOf = (cell) => [(cell % size) + 0.5 - half, Math.floor(cell / size) + 0.5 - half];
+  const wallBoxes = [...cells.isWall.keys()].filter((cell) => cells.isWall[cell]).map(wallBox);
+  const routes = chooseRoutes();
+  const changes = routes.map((route, index) => changeBetween(routes[(index + ROUTE_COUNT - 1) % ROUTE_COUNT], route));
   let tones = readTones();
-  let leg = 0, leaving = null, since = performance.now(), restMs = nextRest(), frameId = 0;
+  let change = changeBetween(routes[0].slice(0, 1), routes[0]), nextRoute = 1, since = performance.now(), restMs = nextRest(), frameId = 0;
+  solidLayer.width = canvas.width;
+  solidLayer.height = canvas.height;
 
   function draw(now) {
     const view = viewFrom(REDUCED ? START_ANGLE : START_ANGLE + (now / TURN_MS) * 2 * Math.PI);
-    const { retract, search, trace } = REDUCED ? { retract: 1, search: 1, trace: 1 } : phasesAt(now);
+    const { withdraw, search, choose } = REDUCED ? { withdraw: 1, search: 1, choose: 1 } : phasesAt(now);
+    const { route, kept, dropped } = change, last = route.length - 1;
+    tones.chosen = shades(rgb(blendByHue(tones.searchHsl, tones.routeHsl, choose)), 0, 0.15);
+    const inside = [
+      ...pathBoxes('route', route, 0, kept, ROUTE_WIDTH, WALL_HEIGHT),
+      ...pathBoxes('route', dropped, 0, (dropped.length - 1) * (1 - withdraw), ROUTE_WIDTH, WALL_HEIGHT),
+      ...searchBoxes(change, search, 1 - choose),
+      ...(choose > 0 ? pathBoxes('chosen', route, kept, last, lerp(SEARCH_WIDTH, ROUTE_WIDTH, choose), lerp(SEARCH_HEIGHT, WALL_HEIGHT, choose)) : []),
+    ];
+    const corner = (column, row) => view.project(column - half, 0, row - half);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineWidth = 1;
-    ctx.lineJoin = ctx.lineCap = 'round';
-    face([view.low(0, 0), view.low(size, 0), view.low(size, size), view.low(0, size)], tones.floor);
-    drawWalls(view);
-    drawSearch(view, legs[leg], search, 1 - trace);
-    if (leaving !== null && retract < 1) drawRoute(view, legs[leaving].path, retract, 1);
-    drawRoute(view, legs[leg].path, 0, trace);
+    face(ctx, [corner(0, 0), corner(size, 0), corner(size, size), corner(0, size)], tones.floor);
+    drawBoxes(ctx, view, inside);
+    solidCtx.clearRect(0, 0, solidLayer.width, solidLayer.height);
+    drawBoxes(solidCtx, view, [...wallBoxes, ...inside]);
+    ctx.globalAlpha = WALL_ALPHA;
+    ctx.drawImage(solidLayer, 0, 0);
+    ctx.globalAlpha = 1;
   }
 
   function tick(now) {
     if (now - since > changeMs() + restMs) {
-      leaving = leg;
-      leg = (leg + 1) % LEG_COUNT;
+      change = changes[nextRoute];
+      nextRoute = (nextRoute + 1) % ROUTE_COUNT;
       since = now;
       restMs = nextRest();
     }
@@ -1476,39 +1490,86 @@ function svgElement(parent, tag, attributes) {
     if (hero.isIntersecting) frameId = requestAnimationFrame(tick);
   }).observe(canvas);
 
-  /** Four stops the left door can reach: both side doors, then twice the cell farthest from every stop so far. */
-  function chooseLegs() {
-    const middle = (size - 1) / 2, stops = [middle * size, middle * size + size - 1];
-    const floods = stops.map((stop) => floodCells(cells, [stop]));
-    while (stops.length < LEG_COUNT) {
-      const toNearestStop = (cell) => Math.min(...floods.map((flood) => flood[cell]));
-      const farthest = floods[0].reduce((best, distance, cell) => (distance >= 0 && toNearestStop(cell) > toNearestStop(best) ? cell : best), stops[0]);
-      stops.push(farthest);
+  function wallBox(cell) {
+    const row = Math.floor(cell / size), column = cell % size;
+    return { kind: 'wall', cell, height: WALL_HEIGHT, x0: column - half, x1: column + 1 - half, z0: row - half, z1: row + 1 - half,
+      open: { east: !isWallAt(row, column + 1), west: !isWallAt(row, column - 1), south: !isWallAt(row + 1, column), north: !isWallAt(row - 1, column) } };
+  }
+
+  /** Shortest routes from the left door: to the right door, then to the cells farthest from every end chosen so far. */
+  function chooseRoutes() {
+    const middle = (size - 1) / 2, start = middle * size, ends = [start + size - 1];
+    const fromStart = floodCells(cells, [start]), floods = [fromStart, floodCells(cells, [ends[0]])];
+    while (ends.length < ROUTE_COUNT) {
+      const toNearestEnd = (cell) => Math.min(...floods.map((flood) => flood[cell]));
+      const farthest = fromStart.reduce((best, distance, cell) => (distance >= 0 && toNearestEnd(cell) > toNearestEnd(best) ? cell : best), start);
+      ends.push(farthest);
       floods.push(floodCells(cells, [farthest]));
     }
-    return stops.map((stop, index) => {
-      const path = pathFromSource(size, floods[index], stops[(index + 1) % LEG_COUNT]);
-      return { distance: floods[index], path, reach: path.length - 1 };
+    return ends.map((end) => pathFromSource(size, fromStart, end));
+  }
+
+  /** What it takes to turn one route into the next: the steps both share, the old tail to pull in, and the search from where they part. */
+  function changeBetween(previous, route) {
+    let kept = 0;
+    while (kept + 1 < Math.min(previous.length, route.length) && previous[kept + 1] === route[kept + 1]) kept++;
+    return { route, kept, dropped: previous.slice(kept), branches: branchesFrom(route, kept), reach: route.length - 1 - kept };
+  }
+
+  /** The search from where the routes part, as a tree: every reached cell joined to the cell the search came from. */
+  function branchesFrom(route, kept) {
+    const distance = floodCells(cells, [route[kept]]), branches = [];
+    const alongRoute = new Map(route.slice(kept + 1).map((cell, index) => [cell, route[kept + index]]));
+    distance.forEach((steps, cell) => {
+      if (steps <= 0) return;
+      const from = alongRoute.get(cell) ?? cellNeighbours(size, cell).find((next) => distance[next] === steps - 1);
+      branches.push({ from, to: cell, steps });
     });
+    return branches;
   }
 
   function readTones() {
-    const wall = rgb(css('--wall'));
-    return { top: paint(mix(wall, WHITE, 0.2)), side: paint(wall), shade: paint(mix(wall, BLACK, 0.3)),
-      floor: css('--floor'), route: css('--route'), search: css('--accent'), outline: css('--paper') };
+    const route = rgb(css('--route')), search = rgb(css('--accent'));
+    return { floor: css('--floor'), wall: shades(rgb(css('--wall')), 0.2, 0), route: shades(route, 0, 0.15), search: shades(search, 0, 0.15),
+      routeHsl: hsl(route), searchHsl: hsl(search) };
   }
 
   function nextRest() { return REST_MS + (Math.random() * 2 - 1) * REST_SPREAD_MS; }
-  function changeMs() { return (leaving === null ? 0 : RETRACT_MS) + SEARCH_MS + TRACE_MS; }
+  function withdrawMs() { return change.dropped.length > 1 ? WITHDRAW_MS : 0; }
+  function changeMs() { return withdrawMs() + SEARCH_MS + CHOOSE_MS; }
 
-  // The old route is pulled in towards its end, a search spreads from there, then the new route is traced.
+  // The old tail is pulled back to where the routes part. A search spreads from there. Then the way to the new end turns orange.
   function phasesAt(now) {
-    const elapsed = now - since, retractMs = leaving === null ? 0 : RETRACT_MS;
-    return { retract: retractMs ? between(elapsed, 0, retractMs) : 1, search: between(elapsed, retractMs, SEARCH_MS),
-      trace: between(elapsed, retractMs + SEARCH_MS, TRACE_MS) };
+    const elapsed = now - since, searchAt = withdrawMs();
+    return { withdraw: searchAt ? between(elapsed, 0, searchAt) : 1, search: between(elapsed, searchAt, SEARCH_MS),
+      choose: between(elapsed, searchAt + SEARCH_MS, CHOOSE_MS) };
   }
 
-  /** A camera circling the model and looking at its centre. Returns the eye and every lattice corner on screen, at floor and roof height. */
+  // The search stands as low walls along every branch it has reached. It sinks into the floor while the chosen way turns orange.
+  function searchBoxes({ branches, reach }, progress, standing) {
+    return branches.flatMap(({ from, to, steps }) => ribbon('search', from, to, 0, progress * reach - (steps - 1), SEARCH_WIDTH, SEARCH_HEIGHT * standing));
+  }
+
+  /** The stretch of a path between two step counts, as walls of the given size. */
+  function pathBoxes(kind, path, fromStep, toStep, width, height) {
+    return path.slice(0, -1).flatMap((cell, step) => ribbon(kind, cell, path[step + 1], fromStep - step, toStep - step, width, height));
+  }
+
+  /** A low wall from one cell centre towards the next, shown between two fractions of the way. Cut in two so each box stays inside one cell. */
+  function ribbon(kind, from, to, shownFrom, shownTo, width, height) {
+    if (height <= 0) return [];
+    const [fromX, fromZ] = centreOf(from), [toX, toZ] = centreOf(to), stepX = toX - fromX, stepZ = toZ - fromZ;
+    const reach = (fraction) => fraction + (fraction <= 0 ? -width / 2 : fraction >= 1 ? width / 2 : 0);
+    return [[0, 0.5, from], [0.5, 1, to]].flatMap(([halfStart, halfEnd, cell]) => {
+      const start = Math.max(halfStart, shownFrom), end = Math.min(halfEnd, shownTo);
+      if (end <= start) return [];
+      const xs = [fromX + stepX * reach(start), fromX + stepX * reach(end)], zs = [fromZ + stepZ * reach(start), fromZ + stepZ * reach(end)];
+      const padX = stepX ? 0 : width / 2, padZ = stepZ ? 0 : width / 2;
+      return [{ kind, cell, height, x0: Math.min(...xs) - padX, x1: Math.max(...xs) + padX, z0: Math.min(...zs) - padZ, z1: Math.max(...zs) + padZ, open: EVERY_SIDE }];
+    });
+  }
+
+  /** A camera circling the model and looking at its centre. */
   function viewFrom(angle) {
     const sinA = Math.sin(angle), cosA = Math.cos(angle), sinP = Math.sin(PITCH), cosP = Math.cos(PITCH);
     const eye = { x: EYE_DISTANCE * sinA * cosP, y: EYE_DISTANCE * sinP, z: EYE_DISTANCE * cosA * cosP };
@@ -1518,63 +1579,36 @@ function svgElement(parent, tag, attributes) {
       const across = dx * cosA - dz * sinA, up = dy * cosP - (dx * sinA + dz * cosA) * sinP;
       return [canvas.width / 2 + FOCAL * across / depth, CENTRE_Y - FOCAL * up / depth];
     };
-    const corners = (height) => Array.from({ length: lattice * lattice }, (_, index) =>
-      project((index % lattice) - half, height, Math.floor(index / lattice) - half));
-    const floor = corners(0), roof = corners(WALL_HEIGHT);
-    return { eye, project, low: (column, row) => floor[row * lattice + column], high: (column, row) => roof[row * lattice + column] };
+    return { eye, project };
   }
 
-  function face(points, color) {
-    ctx.fillStyle = ctx.strokeStyle = color;
-    ctx.beginPath();
-    points.forEach(([x, y], index) => (index ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  function face(target, points, color) {
+    target.fillStyle = target.strokeStyle = color;
+    target.beginPath();
+    points.forEach(([x, y], index) => (index ? target.lineTo(x, y) : target.moveTo(x, y)));
+    target.closePath();
+    target.fill();
+    target.stroke();
   }
 
-  // Walls are drawn farthest first, so nearer ones cover what is behind them. Only sides that face the eye and open air are drawn.
-  function drawWalls(view) {
-    const { eye, low, high } = view;
-    const farness = (cell) => ((cell % size) + 0.5 - half - eye.x) ** 2 + (Math.floor(cell / size) + 0.5 - half - eye.z) ** 2;
-    const side = (column, row, nextColumn, nextRow, color) => face([low(column, row), low(nextColumn, nextRow), high(nextColumn, nextRow), high(column, row)], color);
-    [...wallCells].sort((first, second) => farness(second) - farness(first)).forEach((cell) => {
-      const row = Math.floor(cell / size), column = cell % size;
-      if (eye.x > column + 1 - half && !isWallAt(row, column + 1)) side(column + 1, row, column + 1, row + 1, tones.side);
-      if (eye.x < column - half && !isWallAt(row, column - 1)) side(column, row, column, row + 1, tones.side);
-      if (eye.z > row + 1 - half && !isWallAt(row + 1, column)) side(column, row + 1, column + 1, row + 1, tones.shade);
-      if (eye.z < row - half && !isWallAt(row - 1, column)) side(column, row, column + 1, row, tones.shade);
-      face([high(column, row), high(column + 1, row), high(column + 1, row + 1), high(column, row + 1)], tones.top);
-    });
+  // Farthest cell first, so nearer boxes cover what is behind them. Boxes sharing a cell go by their own distance.
+  function drawBoxes(target, view, boxes) {
+    const farness = (x, z) => (x - view.eye.x) ** 2 + (z - view.eye.z) ** 2;
+    target.lineWidth = 1;
+    boxes.map((box) => ({ box, cellFarness: farness(...centreOf(box.cell)), farness: farness((box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2) }))
+      .sort((first, second) => second.cellFarness - first.cellFarness || second.farness - first.farness)
+      .forEach(({ box }) => drawBox(target, view, box));
   }
 
-  // The search and the route sit at roof height, where no wall can hide them.
-  function drawSearch(view, { distance, reach }, progress, strength) {
-    if (progress <= 0 || strength <= 0) return;
-    ctx.globalAlpha = 0.6 * strength;
-    distance.forEach((steps, cell) => {
-      if (steps < 0 || steps > progress * reach) return;
-      const row = Math.floor(cell / size), column = cell % size;
-      face([view.high(column, row), view.high(column + 1, row), view.high(column + 1, row + 1), view.high(column, row + 1)], tones.search);
-    });
-    ctx.globalAlpha = 1;
-  }
-
-  function drawRoute(view, path, from, to) {
-    const shown = path.slice(Math.floor(from * (path.length - 1)), Math.ceil(to * (path.length - 1)) + 1);
-    if (shown.length < 2) return;
-    const stroke = (width, color) => {
-      ctx.lineWidth = width;
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      shown.forEach((cell, index) => {
-        const [x, y] = view.project((cell % size) + 0.5 - half, WALL_HEIGHT, Math.floor(cell / size) + 0.5 - half);
-        if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      });
-      ctx.stroke();
-    };
-    stroke(13, tones.outline);
-    stroke(7, tones.route);
+  // Only the sides that face the eye and open air are drawn, then the top.
+  function drawBox(target, { eye, project }, { kind, height, x0, x1, z0, z1, open }) {
+    const side = (startX, startZ, endX, endZ, color) =>
+      face(target, [project(startX, 0, startZ), project(endX, 0, endZ), project(endX, height, endZ), project(startX, height, startZ)], color);
+    if (open.east && eye.x > x1) side(x1, z0, x1, z1, tones[kind].side);
+    if (open.west && eye.x < x0) side(x0, z0, x0, z1, tones[kind].side);
+    if (open.south && eye.z > z1) side(x0, z1, x1, z1, tones[kind].shade);
+    if (open.north && eye.z < z0) side(x0, z0, x1, z0, tones[kind].shade);
+    face(target, [project(x0, height, z0), project(x1, height, z0), project(x1, height, z1), project(x0, height, z1)], tones[kind].top);
   }
 })();
 
