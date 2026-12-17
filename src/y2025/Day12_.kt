@@ -1,6 +1,4 @@
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
 
 private const val inputPrefix = "src/y2025/Day12"
 

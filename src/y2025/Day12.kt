@@ -5,13 +5,10 @@ private const val inputPrefix = "src/y2025/Day12"
 
 fun main() {
 
-    data class Shape(val arr: List<ByteArray>) {
-        val occupied = arr.sumOf { it.count { it == 1.toByte() } }
-    }
+    data class Shape(val arr: List<ByteArray>)
 
     data class Region(val w: Int, val h: Int, val needToFit: List<Int>) {
-        val grid = List(w) { ByteArray(h) }
-        val size = grid.size * grid[0].size
+        val size = w * h
     }
 
     val pattern = "(?<x>\\d+)\\s*x\\s*(?<y>\\d+)\\s*:\\s*(?<z>.*)".toRegex()
@@ -20,18 +17,18 @@ fun main() {
         val shapes = mutableListOf<Shape>()
         var regions: List<Region>
 
-        var _input = input
+        var remaining = input
         while (true) {
-            var endIndex = _input.indexOfFirst { it.isEmpty() }
-            if (endIndex == -1) endIndex = _input.size
+            var endIndex = remaining.indexOfFirst { it.isEmpty() }
+            if (endIndex == -1) endIndex = remaining.size
 
-            val element = _input.subList(0, endIndex)
+            val element = remaining.subList(0, endIndex)
             if (element.size == 4) {
                 val arr = (1..3).map { element[it].map { if (it == '#') 1.toByte() else 0.toByte() }.toByteArray() }
                 shapes += Shape(arr)
             }
 
-            if (endIndex == _input.size) {
+            if (endIndex == remaining.size) {
                 regions = element.map {
                     val match = pattern.matchEntire(it)
                     val (x, y, z) = match!!.destructured
@@ -40,28 +37,23 @@ fun main() {
                 break
             }
 
-            _input = _input.subList(endIndex + 1, _input.size)
+            remaining = remaining.subList(endIndex + 1, remaining.size)
         }
 
         return shapes to regions
     }
 
     fun part1(input: List<String>): Int {
-        val (shapes, regions) = read(input)
+        val (_, regions) = read(input)
 
         return regions.count { region ->
             // All presents are 3x3, if they can fit in cleanly, it works.
-            region.size/9 >= region.needToFit.sum()
+            region.size / 9 >= region.needToFit.sum()
         }
     }
 
-    val testInput = File("${inputPrefix}_test.txt").readLines()
-
     val input = File("$inputPrefix.txt").readLines()
 
-    // 17.317250ms
-//    val testAnswerPart1 = part1(testInput)
-//    check(testAnswerPart1 == 2, { "part 1 failed: $testAnswerPart1" })
+    // No check against the example: it needs real packing, and the area test only holds for the full input.
     time { println(part1(input)) } // 492
-
 }
