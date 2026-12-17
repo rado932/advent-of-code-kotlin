@@ -1,5 +1,6 @@
-use std::collections::BTreeSet;
 use advent_of_code::{read_input, time};
+use std::cmp::max;
+use std::ops::RangeInclusive;
 use instruction::Instruction;
 
 const INPUT_PREFIX: &str = "day11";
@@ -25,18 +26,38 @@ fn part2(input: &[Instruction]) -> i64 {
     input
         .iter()
         .rev()
-        .fold(BTreeSet::from([2026]), |candidates, instruction| {
-            let next: BTreeSet<i64> = candidates
-                .iter()
-                .flat_map(|&candidate| instruction.invoke_rev(candidate))
-                .collect();
-            println!("{} candidates", next.len());
-            next
+        .fold(vec![2026..=2026], |candidates, instruction| {
+            merge_overlapping(
+                candidates
+                    .iter()
+                    .flat_map(|range| instruction.invoke_rev(range))
+                    .collect(),
+            )
         })
-        .len() as i64
+        .iter()
+        .map(|range| range.end() - range.start() + 1)
+        .sum()
+}
+
+/// Sorts the ranges and joins those that overlap or touch, so no value is counted twice.
+fn merge_overlapping(mut ranges: Vec<RangeInclusive<i64>>) -> Vec<RangeInclusive<i64>> {
+    ranges.sort_by_key(|range| *range.start());
+    let mut merged: Vec<RangeInclusive<i64>> = Vec::new();
+    for range in ranges {
+        match merged.last_mut() {
+            Some(last) if *range.start() <= *last.end() + 1 => {
+                let end = max(*last.end(), *range.end());
+                *last = *last.start()..=end;
+            }
+            _ => merged.push(range),
+        }
+    }
+    merged
 }
 
 mod instruction {
+    use std::cmp::{max, min};
+    use std::ops::RangeInclusive;
     use std::str::FromStr;
 
     const INSTRUCTION_PREFIX: &str = "acc = ";
@@ -51,17 +72,14 @@ mod instruction {
             }
         }
 
-        pub fn invoke_rev(&self, result_accumulator: i64) -> Vec<i64> {
-            let accumulator = self.apply_operation_rev(result_accumulator);
-
-            let mut possible_accumulators = Vec::new();
-            if !self.precondition_holds(result_accumulator) {
-                possible_accumulators.push(result_accumulator);
-            }
-            if self.precondition_holds(accumulator) {
-                possible_accumulators.push(accumulator);
-            }
-            possible_accumulators
+        /// The accumulators that `invoke` turns into any of `results`: those it left unchanged
+        /// (precondition fails) and those it operated on (precondition holds).
+        pub fn invoke_rev(&self, results: &RangeInclusive<i64>) -> Vec<RangeInclusive<i64>> {
+            let unchanged = self
+                .failing_values()
+                .and_then(|failing| intersection(results, &failing));
+            let operated = intersection(&self.apply_operation_rev(results), &self.passing_values());
+            unchanged.into_iter().chain(operated).collect()
         }
 
         fn precondition_holds(&self, accumulator: i64) -> bool {
@@ -72,6 +90,22 @@ mod instruction {
             }
         }
 
+        fn passing_values(&self) -> RangeInclusive<i64> {
+            match self.precondition {
+                None => i64::MIN..=i64::MAX,
+                Some(Precondition::Below(value)) => i64::MIN..=value - 1,
+                Some(Precondition::Above(value)) => value + 1..=i64::MAX,
+            }
+        }
+
+        fn failing_values(&self) -> Option<RangeInclusive<i64>> {
+            match self.precondition {
+                None => None,
+                Some(Precondition::Below(value)) => Some(value..=i64::MAX),
+                Some(Precondition::Above(value)) => Some(i64::MIN..=value),
+            }
+        }
+
         fn apply_operation(&self, accumulator: i64) -> i64 {
             match self.operation {
                 Operation::Add(value) => accumulator + value,
@@ -79,10 +113,11 @@ mod instruction {
             }
         }
 
-        fn apply_operation_rev(&self, accumulator: i64) -> i64 {
+        /// Both operations map a range onto a range: `Add` shifts it, `SubtractFrom` mirrors it.
+        fn apply_operation_rev(&self, results: &RangeInclusive<i64>) -> RangeInclusive<i64> {
             match self.operation {
-                Operation::Add(value) => accumulator - value,
-                Operation::SubtractFrom(value) => value - accumulator,
+                Operation::Add(value) => results.start() - value..=results.end() - value,
+                Operation::SubtractFrom(value) => value - results.end()..=value - results.start(),
             }
         }
     }
@@ -151,6 +186,15 @@ mod instruction {
                 Err(format!("unknown precondition: {text:?}"))
             }
         }
+    }
+
+    fn intersection(
+        first: &RangeInclusive<i64>,
+        second: &RangeInclusive<i64>,
+    ) -> Option<RangeInclusive<i64>> {
+        let start = max(*first.start(), *second.start());
+        let end = min(*first.end(), *second.end());
+        (start <= end).then_some(start..=end)
     }
 
     fn parse_value(text: &str) -> Result<i64, String> {
