@@ -1,4 +1,4 @@
-  <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -52,7 +52,8 @@ sup { line-height: 0; }
 .label { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
 
 /* section rail: a dash per section on the left, a tab strip on narrow screens */
-.rail { position: fixed; z-index: 25; top: 50%; transform: translateY(-50%); left: max(12px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 4px; }
+/* The top is half the closed height above the middle. Opening a group then only moves the entries below it, never the one under the pointer. */
+.rail { position: fixed; z-index: 25; top: calc(50% - 50px); left: max(12px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 4px; }
 .rail-link { position: relative; display: flex; align-items: center; width: 40px; height: 22px; text-decoration: none; }
 .rail-dash { display: block; width: 12px; height: 3px; border-radius: 2px; background: var(--muted); opacity: 0.5; transition: width 0.2s ease, opacity 0.2s ease, background-color 0.2s ease; }
 .rail-link:hover .rail-dash, .rail-link:focus-visible .rail-dash { width: 18px; opacity: 1; }
@@ -72,6 +73,8 @@ sup { line-height: 0; }
   .rail-label { opacity: 1; transform: none; pointer-events: auto; background: none; border: 0; padding: 0; color: var(--muted); }
   .rail-link:hover .rail-label { color: var(--fg); }
   .rail-link[aria-current] .rail-label { color: var(--fg); font-weight: 600; }
+  /* Wide enough to hold the labels, so moving from one label to the next never leaves the group. */
+  .rail { width: 168px; }
 }
 @media (min-width: 1000px) and (max-width: 1299px) { .wrap { padding-left: 64px; } }
 @media (max-width: 999px) {
@@ -248,7 +251,7 @@ dl.facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numer
       <h1>A maze six trillion cells wide, crossed in 24 milliseconds</h1>
       <p class="lede">The workshop is a room made of rooms made of rooms, eight levels deep. Walking it cell by cell would take half a billion years. The solver never walks it. It measures each small room once, then repeats one small step nine times.</p>
     </div>
-    <canvas id="hero-maze" width="1120" height="580" role="img" aria-label="The small input's first map as a block model seen from above, with the route across it"></canvas>
+    <canvas id="hero-maze" width="1120" height="580" role="img" aria-label="The small input's first map as a slowly turning block model, with a route traced across it"></canvas>
     <div class="stats">
       <div class="stat"><strong>3.8 × 10<sup>25</sup></strong><span>cells in the full map</span></div>
       <div class="stat"><strong>1,088,098</strong><span>connections the solver checks</span></div>
@@ -749,6 +752,7 @@ const REAL_ROOMS = {"s":{"template":["qFmFbMmQqfMpFpTjqpF","n9KmcfgGFmrHFHmFmDF"
 
 </script>
 <script>
+
 const $ = (selector) => document.querySelector(selector);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -1426,16 +1430,99 @@ function svgElement(parent, tag, attributes) {
   new IntersectionObserver(([title]) => $('#topbar').classList.toggle('is-shown', !title.isIntersecting)).observe($('.hero h1'));
 })();
 
-/* ---------- hero: the small input's first map as a block model, with the route traced on the floor ---------- */
+/* ---------- hero: the small input's first map as a slowly turning block model, with a route that moves on ---------- */
 (function heroMaze() {
   const canvas = $('#hero-maze'), ctx = canvas.getContext('2d');
-  const { cells, path } = EXAMPLE_FILM.flat, size = cells.size;
-  const TILE = canvas.width / (size + 1), RISE = TILE / 2, WALL = TILE * 0.55, TOP = WALL + 4;
+  const { cells } = EXAMPLE_FILM.flat, size = cells.size, half = size / 2, lattice = size + 1;
+  const WALL_HEIGHT = 0.6, PITCH = 0.66, EYE_DISTANCE = 70, FOCAL = 1750, CENTRE_Y = 250, START_ANGLE = Math.PI / 4;
+  const TURN_MS = 90000, RETRACT_MS = 1200, SEARCH_MS = 1800, TRACE_MS = 1500, REST_MS = 30000, REST_SPREAD_MS = 5000, LEG_COUNT = 4;
   const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
-  const stepOnPath = new Map(path.map((node, step) => [node, step]));
-  const corner = (row, column, lift) => [canvas.width / 2 + (column - row) * TILE / 2, TOP + (column + row) * RISE / 2 - lift];
-  const lowered = ([x, y]) => [x, y + WALL];
   const paint = (color) => `rgb(${color.join(',')})`;
+  const between = (value, start, length) => Math.min(1, Math.max(0, (value - start) / length));
+  const isWallAt = (row, column) => row >= 0 && row < size && column >= 0 && column < size && cells.isWall[row * size + column] === 1;
+  const wallCells = [...cells.isWall.keys()].filter((cell) => cells.isWall[cell]);
+  const legs = chooseLegs();
+  let tones = readTones();
+  let leg = 0, leaving = null, since = performance.now(), restMs = nextRest(), frameId = 0;
+
+  function draw(now) {
+    const view = viewFrom(REDUCED ? START_ANGLE : START_ANGLE + (now / TURN_MS) * 2 * Math.PI);
+    const { retract, search, trace } = REDUCED ? { retract: 1, search: 1, trace: 1 } : phasesAt(now);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineWidth = 1;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    face([view.low(0, 0), view.low(size, 0), view.low(size, size), view.low(0, size)], tones.floor);
+    drawWalls(view);
+    drawSearch(view, legs[leg], search, 1 - trace);
+    if (leaving !== null && retract < 1) drawRoute(view, legs[leaving].path, retract, 1);
+    drawRoute(view, legs[leg].path, 0, trace);
+  }
+
+  function tick(now) {
+    if (now - since > changeMs() + restMs) {
+      leaving = leg;
+      leg = (leg + 1) % LEG_COUNT;
+      since = now;
+      restMs = nextRest();
+    }
+    draw(now);
+    frameId = requestAnimationFrame(tick);
+  }
+
+  onTheme(() => { tones = readTones(); draw(performance.now()); });
+  if (REDUCED) draw(0);
+  else new IntersectionObserver(([hero]) => {
+    cancelAnimationFrame(frameId);
+    if (hero.isIntersecting) frameId = requestAnimationFrame(tick);
+  }).observe(canvas);
+
+  /** Four stops the left door can reach: both side doors, then twice the cell farthest from every stop so far. */
+  function chooseLegs() {
+    const middle = (size - 1) / 2, stops = [middle * size, middle * size + size - 1];
+    const floods = stops.map((stop) => floodCells(cells, [stop]));
+    while (stops.length < LEG_COUNT) {
+      const toNearestStop = (cell) => Math.min(...floods.map((flood) => flood[cell]));
+      const farthest = floods[0].reduce((best, distance, cell) => (distance >= 0 && toNearestStop(cell) > toNearestStop(best) ? cell : best), stops[0]);
+      stops.push(farthest);
+      floods.push(floodCells(cells, [farthest]));
+    }
+    return stops.map((stop, index) => {
+      const path = pathFromSource(size, floods[index], stops[(index + 1) % LEG_COUNT]);
+      return { distance: floods[index], path, reach: path.length - 1 };
+    });
+  }
+
+  function readTones() {
+    const wall = rgb(css('--wall'));
+    return { top: paint(mix(wall, WHITE, 0.2)), side: paint(wall), shade: paint(mix(wall, BLACK, 0.3)),
+      floor: css('--floor'), route: css('--route'), search: css('--accent'), outline: css('--paper') };
+  }
+
+  function nextRest() { return REST_MS + (Math.random() * 2 - 1) * REST_SPREAD_MS; }
+  function changeMs() { return (leaving === null ? 0 : RETRACT_MS) + SEARCH_MS + TRACE_MS; }
+
+  // The old route is pulled in towards its end, a search spreads from there, then the new route is traced.
+  function phasesAt(now) {
+    const elapsed = now - since, retractMs = leaving === null ? 0 : RETRACT_MS;
+    return { retract: retractMs ? between(elapsed, 0, retractMs) : 1, search: between(elapsed, retractMs, SEARCH_MS),
+      trace: between(elapsed, retractMs + SEARCH_MS, TRACE_MS) };
+  }
+
+  /** A camera circling the model and looking at its centre. Returns the eye and every lattice corner on screen, at floor and roof height. */
+  function viewFrom(angle) {
+    const sinA = Math.sin(angle), cosA = Math.cos(angle), sinP = Math.sin(PITCH), cosP = Math.cos(PITCH);
+    const eye = { x: EYE_DISTANCE * sinA * cosP, y: EYE_DISTANCE * sinP, z: EYE_DISTANCE * cosA * cosP };
+    const project = (x, y, z) => {
+      const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
+      const depth = -(dx * sinA * cosP + dy * sinP + dz * cosA * cosP);
+      const across = dx * cosA - dz * sinA, up = dy * cosP - (dx * sinA + dz * cosA) * sinP;
+      return [canvas.width / 2 + FOCAL * across / depth, CENTRE_Y - FOCAL * up / depth];
+    };
+    const corners = (height) => Array.from({ length: lattice * lattice }, (_, index) =>
+      project((index % lattice) - half, height, Math.floor(index / lattice) - half));
+    const floor = corners(0), roof = corners(WALL_HEIGHT);
+    return { eye, project, low: (column, row) => floor[row * lattice + column], high: (column, row) => roof[row * lattice + column] };
+  }
 
   function face(points, color) {
     ctx.fillStyle = ctx.strokeStyle = color;
@@ -1446,41 +1533,49 @@ function svgElement(parent, tag, attributes) {
     ctx.stroke();
   }
 
-  // The route is drawn over the walls at roof height. On the floor the walls in front would hide most of it.
-  function traceRoute(steps, color) {
-    ctx.strokeStyle = color;
-    ctx.lineJoin = ctx.lineCap = 'round';
-    ctx.beginPath();
-    path.slice(0, steps).forEach((node, index) => {
-      const [x, y] = corner(Math.floor(node / size) + 0.5, (node % size) + 0.5, WALL);
-      if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  // Walls are drawn farthest first, so nearer ones cover what is behind them. Only sides that face the eye and open air are drawn.
+  function drawWalls(view) {
+    const { eye, low, high } = view;
+    const farness = (cell) => ((cell % size) + 0.5 - half - eye.x) ** 2 + (Math.floor(cell / size) + 0.5 - half - eye.z) ** 2;
+    const side = (column, row, nextColumn, nextRow, color) => face([low(column, row), low(nextColumn, nextRow), high(nextColumn, nextRow), high(column, row)], color);
+    [...wallCells].sort((first, second) => farness(second) - farness(first)).forEach((cell) => {
+      const row = Math.floor(cell / size), column = cell % size;
+      if (eye.x > column + 1 - half && !isWallAt(row, column + 1)) side(column + 1, row, column + 1, row + 1, tones.side);
+      if (eye.x < column - half && !isWallAt(row, column - 1)) side(column, row, column, row + 1, tones.side);
+      if (eye.z > row + 1 - half && !isWallAt(row + 1, column)) side(column, row + 1, column + 1, row + 1, tones.shade);
+      if (eye.z < row - half && !isWallAt(row - 1, column)) side(column, row, column + 1, row, tones.shade);
+      face([high(column, row), high(column + 1, row), high(column + 1, row + 1), high(column, row + 1)], tones.top);
     });
-    ctx.stroke();
   }
 
-  // Cells are drawn back to front, so nearer walls cover what is behind them.
-  function render(progress) {
-    const wall = rgb(css('--wall')), shownSteps = progress * path.length;
-    const tones = { top: paint(mix(wall, WHITE, 0.2)), left: paint(wall), right: paint(mix(wall, BLACK, 0.3)), floor: css('--floor'), route: css('--route') };
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineWidth = 1;
-    for (let node = 0; node < size * size; node++) {
-      const row = Math.floor(node / size), column = node % size, lift = cells.isWall[node] ? WALL : 0;
-      const [north, east, south, west] = [[row, column], [row, column + 1], [row + 1, column + 1], [row + 1, column]].map(([r, c]) => corner(r, c, lift));
-      if (lift) {
-        face([west, south, lowered(south), lowered(west)], tones.left);
-        face([south, east, lowered(east), lowered(south)], tones.right);
-      }
-      face([north, east, south, west], lift ? tones.top : stepOnPath.get(node) < shownSteps ? tones.route : tones.floor);
-    }
-    ctx.lineWidth = TILE * 0.42;
-    traceRoute(Math.ceil(shownSteps), css('--paper'));
-    ctx.lineWidth = TILE * 0.24;
-    traceRoute(Math.ceil(shownSteps), tones.route);
+  // The search and the route sit at roof height, where no wall can hide them.
+  function drawSearch(view, { distance, reach }, progress, strength) {
+    if (progress <= 0 || strength <= 0) return;
+    ctx.globalAlpha = 0.6 * strength;
+    distance.forEach((steps, cell) => {
+      if (steps < 0 || steps > progress * reach) return;
+      const row = Math.floor(cell / size), column = cell % size;
+      face([view.high(column, row), view.high(column + 1, row), view.high(column + 1, row + 1), view.high(column, row + 1)], tones.search);
+    });
+    ctx.globalAlpha = 1;
   }
 
-  onTheme(() => render(1));
-  animate(2400, render);
+  function drawRoute(view, path, from, to) {
+    const shown = path.slice(Math.floor(from * (path.length - 1)), Math.ceil(to * (path.length - 1)) + 1);
+    if (shown.length < 2) return;
+    const stroke = (width, color) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      shown.forEach((cell, index) => {
+        const [x, y] = view.project((cell % size) + 0.5 - half, WALL_HEIGHT, Math.floor(cell / size) + 0.5 - half);
+        if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+    };
+    stroke(13, tones.outline);
+    stroke(7, tones.route);
+  }
 })();
 
 /* ---------- the two inputs: the top-level route of each ---------- */
@@ -1589,7 +1684,7 @@ function svgElement(parent, tag, attributes) {
 /* ---------- section rail: a dash per section, sub-titles open while you are in a section or hover it ---------- */
 (function sectionRail() {
   const rail = $('#rail');
-  const PEEK_AFTER_MS = 500;
+  const PEEK_AFTER_MS = 500, UNPEEK_AFTER_MS = 350;
 
   function linkTo(target, isSub) {
     const link = document.createElement('a');
@@ -1606,8 +1701,12 @@ function svgElement(parent, tag, attributes) {
 
   function peekOnHover(group) {
     let timer = 0;
-    group.addEventListener('pointerenter', () => { timer = setTimeout(() => group.classList.add('is-peeked'), PEEK_AFTER_MS); });
-    group.addEventListener('pointerleave', () => { clearTimeout(timer); group.classList.remove('is-peeked'); });
+    const peekAfter = (delayMs, isPeeked) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => group.classList.toggle('is-peeked', isPeeked), delayMs);
+    };
+    group.addEventListener('pointerenter', () => peekAfter(group.classList.contains('is-peeked') ? 0 : PEEK_AFTER_MS, true));
+    group.addEventListener('pointerleave', () => peekAfter(UNPEEK_AFTER_MS, false));
     group.addEventListener('focusin', () => group.classList.add('is-peeked'));
     group.addEventListener('focusout', (event) => { if (!group.contains(event.relatedTarget)) group.classList.remove('is-peeked'); });
   }
